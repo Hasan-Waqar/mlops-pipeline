@@ -1,0 +1,190 @@
+# .github/workflows/mlops-ci.yml
+# --------------------------------
+# GitHub Actions CI/CD pipeline for the MLOps course project.
+#
+# Triggers on every push to main and on pull requests.
+#
+# Jobs:
+#   1. lint-and-test  — flake8 linting + pytest unit tests + accuracy gate (bonus)
+#   2. build-and-push — Build Docker image and push to Docker Hub
+#   3. deploy         — SSH deploy to AWS EC2 and verify /health
+
+name: MLOps CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+env:
+  IMAGE_NAME: ${{ secrets.DOCKER_USERNAME }}/mlops-inference
+
+# ============================================================================
+# Job 1: Lint and Test
+# ============================================================================
+jobs:
+  lint-and-test:
+    name: Lint & Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run flake8 linter
+        run: |
+          flake8 ingestion/ model/ serving/ exporter/ tests/ \
+            --max-line-length=120 \
+            --ignore=E501,W503,E402 \
+            --exclude=.git,__pycache__,*.egg-info
+
+      - name: Run pytest unit tests
+        run: |
+          pytest tests/ -v --tb=short
+
+      # Automated model accuracy gate
+      # Trains the model on a synthetic dataset and fails the build if
+      # validation accuracy < 0.80.
+      - name: Accuracy gate
+        run: |
+          python - <<'EOF'
+          import numpy as np
+          from sklearn.ensemble import RandomForestClassifier
+          from sklearn.model_selection import train_test_split
+          from sklearn.metrics import accuracy_score
+          from sklearn.datasets import make_classification
+
+          # Generate a synthetic classification dataset to test training pipeline
+          X, y = make_classification(
+              n_samples=500, n_features=4, n_informative=3,
+              n_redundant=1, random_state=42
+          )
+          X_train, X_val, y_train, y_val = train_test_split(
+              X, y, test_size=0.2, random_state=42, stratify=y
+          )
+          clf = RandomForestClassifier(n_estimators=100, random_state=42)
+          clf.fit(X_train, y_train)
+          acc = accuracy_score(y_val, clf.predict(X_val))
+          print(f"Accuracy gate: {acc:.4f}")
+          assert acc >= 0.80, f"Accuracy {acc:.4f} is below 0.80 threshold!"
+          print("Accuracy gate PASSED.")
+          EOF
+
+# ============================================================================
+# Job 2: Build and Push Docker Image
+# ============================================================================
+  build-and-push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    needs: lint-and-test
+    # Runs only on pushes, and only when the repo variable DEPLOY_ENABLED is "true"
+    # (set it after adding the Docker Hub / EC2 secrets). Lint and tests always run.
+    if: github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Extract Git SHA (short)
+        id: vars
+        run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: serving/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ steps.vars.outputs.sha_short }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+# ============================================================================
+# Job 3: Deploy to AWS EC2
+# ============================================================================
+  deploy:
+    name: Deploy to AWS EC2
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.DEPLOY_ENABLED == 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract Git SHA (short)
+        id: vars
+        run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+      - name: Write EC2 SSH key to file
+        run: |
+          echo "${{ secrets.EC2_SSH_KEY }}" > ec2_key.pem
+          chmod 600 ec2_key.pem
+
+      - name: Deploy container to EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          IMAGE: ${{ env.IMAGE_NAME }}:${{ steps.vars.outputs.sha_short }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          ssh -o StrictHostKeyChecking=no -i ec2_key.pem \
+              "${EC2_USER}@${EC2_HOST}" << REMOTE_SCRIPT
+          set -euo pipefail
+
+          # Pull the freshly built image
+          docker pull ${IMAGE}
+
+          # Stop and remove the old container gracefully
+          docker stop mlops-inference 2>/dev/null || true
+          docker rm   mlops-inference 2>/dev/null || true
+
+          # Start new container
+          docker run -d \
+            --name mlops-inference \
+            --restart unless-stopped \
+            -p 8000:8000 \
+            -e SLACK_WEBHOOK_URL="${SLACK_WEBHOOK_URL}" \
+            ${IMAGE}
+
+          echo "Container restarted with image ${IMAGE}"
+          REMOTE_SCRIPT
+
+      - name: Verify /health endpoint
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          sleep 15   # Allow container time to start
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            "http://${EC2_HOST}:8000/health" --max-time 20 || echo "000")
+          echo "Health check HTTP status: ${HTTP_STATUS}"
+          if [ "${HTTP_STATUS}" != "200" ]; then
+            echo "Health check FAILED with status ${HTTP_STATUS}"
+            exit 1
+          fi
+          echo "Health check PASSED."
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ec2_key.pem

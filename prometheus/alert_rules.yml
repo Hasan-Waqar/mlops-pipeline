@@ -1,0 +1,100 @@
+# prometheus/alert_rules.yml
+# --------------------------
+# All 7 required Prometheus alerting rules for the MLOps pipeline.
+# Alerts are routed to Slack via Alertmanager.
+
+groups:
+  - name: mlops_alerts
+    rules:
+
+      # ------------------------------------------------------------------ #
+      # Alert 1 – DataLakeUnavailable
+      # Fires when the /records endpoint has returned at least one 503
+      # in the past 1 minute.
+      # ------------------------------------------------------------------ #
+      - alert: DataLakeUnavailable
+        expr: increase(datalake_unavailable[1m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Data source returned 503"
+          description: "Data source returned 503. Check API availability."
+
+      # ------------------------------------------------------------------ #
+      # Alert 2 – FeatureAdded
+      # Fires when a new feature is added to the schema in the past 1 minute.
+      # ------------------------------------------------------------------ #
+      - alert: FeatureAdded
+        expr: increase(feature_added[1m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "New feature detected in schema"
+          description: "New feature detected in schema. Retraining may be required."
+
+      # ------------------------------------------------------------------ #
+      # Alert 3 – FeatureRemoved
+      # Fires when a feature is dropped from the schema in the past 1 minute.
+      # ------------------------------------------------------------------ #
+      - alert: FeatureRemoved
+        expr: increase(feature_removed[1m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Feature dropped from schema"
+          description: "Feature dropped from schema. Verify pipeline compatibility."
+
+      # ------------------------------------------------------------------ #
+      # Alert 4 – DistributionDrift
+      # Fires when the drift gauge is exactly 1 (drift detected in current batch).
+      # ------------------------------------------------------------------ #
+      - alert: DistributionDrift
+        expr: distribution_drift_detected == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Data distribution drift detected"
+          description: "Data distribution drift detected. Model may be stale."
+
+      # ------------------------------------------------------------------ #
+      # Alert 5 – FeatureDriftDetected
+      # Fires when the drift gauge is above 0 (any non-zero drift value).
+      # ------------------------------------------------------------------ #
+      - alert: FeatureDriftDetected
+        expr: distribution_drift_detected > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Feature-level drift flagged"
+          description: "Feature-level drift flagged. Investigate upstream data."
+
+      # ------------------------------------------------------------------ #
+      # Alert 6 – HighResponseLatency
+      # Fires when P95 /predict latency exceeds 1 second.
+      # ------------------------------------------------------------------ #
+      - alert: HighResponseLatency
+        expr: histogram_quantile(0.95, rate(response_delay_seconds_bucket[5m])) > 1.0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P95 response latency exceeded 1 second"
+          description: "P95 response latency exceeded 1 second."
+
+      # ------------------------------------------------------------------ #
+      # Alert 7 – LowModelAccuracy
+      # Fires when the model accuracy gauge drops below 0.80.
+      # ------------------------------------------------------------------ #
+      - alert: LowModelAccuracy
+        expr: model_accuracy < 0.8
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Model accuracy dropped below threshold"
+          description: "Model accuracy dropped below threshold. Auto-retraining triggered."

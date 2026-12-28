@@ -1,0 +1,49 @@
+# prometheus/prometheus.yml
+# -------------------------
+# Prometheus configuration for the MLOps observability stack.
+#
+# Key behaviours:
+#   - Scrapes the ML inference API on AWS EC2 every 15 seconds.
+#   - References alert_rules.yml for alerting rules.
+#   - Routes fired alerts to Alertmanager (port 9093).
+
+global:
+  scrape_interval: 15s          # How often to scrape metrics
+  evaluation_interval: 15s      # How often to evaluate alert rules
+  scrape_timeout: 10s
+
+# -----------------------------------------------------------------------
+# Alertmanager integration
+# -----------------------------------------------------------------------
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+# -----------------------------------------------------------------------
+# Alert rules files
+# -----------------------------------------------------------------------
+rule_files:
+  - /etc/prometheus/alert_rules.yml
+
+# -----------------------------------------------------------------------
+# Scrape configurations
+# -----------------------------------------------------------------------
+scrape_configs:
+
+  # Prometheus monitors itself
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090
+
+  # ML Inference API on AWS EC2
+  # Replace EC2_HOST with the actual public IP / DNS after EC2 is launched.
+  # The /metrics endpoint is served by the FastAPI app on port 8000.
+  - job_name: mlops_inference
+    static_configs:
+      - targets:
+          - "YOUR_EC2_HOST:8000"   # replace with your instance IP / DNS
+    metrics_path: /metrics
+    scheme: http
