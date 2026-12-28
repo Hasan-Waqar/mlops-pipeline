@@ -1,5 +1,15 @@
-# End-to-End MLOps Pipeline
+<div align="center">
 
+<img width="100%" src="https://capsule-render.vercel.app/api?type=waving&amp;color=0%3AF12711%2C100%3AF5AF19&amp;height=200&amp;section=header&amp;fontColor=ffffff&amp;animation=fadeIn&amp;text=End-to-End%20MLOps%20Pipeline&amp;fontSize=42&amp;fontAlignY=36&amp;desc=Drift%20detection%20%C2%B7%20auto-retraining%20%C2%B7%20monitoring%20%C2%B7%20CI%2FCD&amp;descSize=17&amp;descAlignY=58" alt="End-to-End MLOps Pipeline"/>
+
+<img src="https://img.shields.io/badge/Tests-19%20passing-2ea44f?style=for-the-badge" alt="Tests: 19 passing"/> <img src="https://img.shields.io/badge/Alert%20rules-7%20%E2%86%92%20Slack-1f6feb?style=for-the-badge" alt="Alert rules: 7 → Slack"/> <img src="https://img.shields.io/badge/Deploy-AWS%20EC2-8957e5?style=for-the-badge" alt="Deploy: AWS EC2"/>
+<a href="https://github.com/Hasan-Waqar/mlops-pipeline/actions"><img src="https://img.shields.io/badge/CI-24292F?style=for-the-badge&amp;logo=githubactions&amp;logoColor=white" alt="CI"/></a>
+
+<img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python"/> <img src="https://img.shields.io/badge/scikit--learn-F7931E?style=flat-square&amp;logo=scikitlearn&amp;logoColor=white" alt="scikit-learn"/> <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&amp;logo=fastapi&amp;logoColor=white" alt="FastAPI"/> <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white" alt="Docker"/> <img src="https://img.shields.io/badge/AWS%20EC2-FF9900?style=flat-square&amp;logo=amazonec2&amp;logoColor=white" alt="AWS EC2"/> <img src="https://img.shields.io/badge/Prometheus-E6522C?style=flat-square&amp;logo=prometheus&amp;logoColor=white" alt="Prometheus"/> <img src="https://img.shields.io/badge/Grafana-F46800?style=flat-square&amp;logo=grafana&amp;logoColor=white" alt="Grafana"/> <img src="https://img.shields.io/badge/GitHub%20Actions-2088FF?style=flat-square&amp;logo=githubactions&amp;logoColor=white" alt="GitHub Actions"/> <img src="https://img.shields.io/badge/Slack-4A154B?style=flat-square&amp;logo=slack&amp;logoColor=white" alt="Slack"/>
+
+</div>
+
+---
 A production-style ML system that **watches its own data, retrains itself, deploys
 itself and pages you on Slack** when something goes wrong.
 
@@ -11,7 +21,7 @@ tests, builds, pushes to Docker Hub and redeploys to EC2.
 
 Built as my MLOps course project at FAST-NUCES (Spring 2026).
 
-## Architecture
+## ⚙️ Architecture
 
 ```
                          ┌──────────── local / monitoring host ─────────────┐
@@ -34,7 +44,7 @@ Built as my MLOps course project at FAST-NUCES (Spring 2026).
                                                              └───────────────────┘
 ```
 
-## What it does
+## 🎯 What it does
 
 **Data ingestion and monitoring** (`ingestion/`)
 - Polls an HTTP data API on an interval and appends records to a local store
@@ -77,7 +87,7 @@ Built as my MLOps course project at FAST-NUCES (Spring 2026).
 3. **Deploy:** SSH to EC2, swap the running container, and fail the pipeline if `/health`
    doesn't return 200
 
-## Run it
+## 🚀 Run it
 
 ```bash
 pip install -r requirements.txt
@@ -107,7 +117,15 @@ The data API used during the course was provided by the instructor and is not
 public. Point `API_URL` at any endpoint that returns JSON records with
 `feature_*` columns and a `label`.
 
-## Stack
+## 🧰 Stack
 
 Python · scikit-learn · FastAPI · Docker · AWS EC2 · GitHub Actions · Docker Hub ·
 Prometheus · Grafana · Alertmanager · Slack · pytest
+
+---
+
+<div align="center">
+
+<img width="100%" src="https://capsule-render.vercel.app/api?type=waving&amp;color=0%3AF12711%2C100%3AF5AF19&amp;height=110&amp;section=footer&amp;fontColor=ffffff&amp;animation=fadeIn" alt="footer"/>
+
+</div>
